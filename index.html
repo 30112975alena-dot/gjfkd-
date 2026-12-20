@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Шкільний журнал оцінок</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Плавные полосы прокрутки для таблицы */
+    .table-scroll::-webkit-scrollbar {
+      height: 8px;
+      width: 8px;
+    }
+    .table-scroll::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 9999px;
+    }
+    .table-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .table-scroll::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* Тени для липкого столбца с предметами */
+    .sticky-left {
+      position: sticky;
+      left: 0;
+      z-index: 20;
+      box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.08);
+    }
+    .sticky-corner-left {
+      position: sticky;
+      left: 0;
+      top: 0;
+      z-index: 30;
+      box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.08);
+    }
+
+    /* Анимация появления модальных окон */
+    @keyframes popIn {
+      from {
+        opacity: 0;
+        transform: scale(0.95) translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+    }
+    .animate-pop {
+      animation: popIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Анимация тоста */
+    @keyframes toastIn {
+      from {
+        opacity: 0;
+        transform: translateY(12px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .animate-toast {
+      animation: toastIn 0.2s ease-out;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Верхняя панель -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <!-- Заголовок -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">Шкільний журнал оцінок</h1>
+            <p class="text-xs sm:text-sm text-slate-500 flex items-center gap-1.5">
+              <span class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span>
+              <span id="save-status">Все изменения сохраняются автоматически</span>
+            </p>
+          </div>
+        </div>
+
+        <!-- Сводная статистика -->
+        <div class="grid grid-cols-2 gap-2 sm:gap-3">
+          <div class="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2 text-center">
+            <div class="text-[11px] font-medium text-slate-500 uppercase tracking-wide">Оценок</div>
+            <div id="total-grades" class="text-base sm:text-lg font-bold text-slate-800">0</div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2 text-center">
+            <div class="text-[11px] font-medium text-slate-500 uppercase tracking-wide">Предметов</div>
+            <div id="total-subjects" class="text-base sm:text-lg font-bold text-slate-800">21</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Панель управления -->
+      <div class="mt-4 flex flex-col sm:flex-row sm:items-center gap-2.5">
+        <!-- Поиск -->
+        <div class="relative flex-1 max-w-sm">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
+          </svg>
+          <input
+            id="search-input"
+            type="text"
+            placeholder="Поиск предмета..."
+            class="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition"
+          />
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <button
+            id="add-col-btn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] rounded-xl shadow-sm transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            Добавить столбец
+          </button>
+
+          <button
+            id="export-btn"
+            type="button"
+            title="Скачать резервную копию (JSON)"
+            class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
+            </svg>
+            Экспорт
+          </button>
+
+          <label
+            title="Загрузить резервную копию (JSON)"
+            class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl transition cursor-pointer"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M17 8l-5-5-5 5M12 3v12" />
+            </svg>
+            Импорт
+            <input id="import-input" type="file" accept="application/json" class="hidden" />
+          </label>
+
+          <button
+            id="clear-all-btn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7h6m-7 0V5a2 2 0 012-2h4a2 2 0 012 2v2" />
+            </svg>
+            Очистить всё
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Основной контент -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 flex-1 flex flex-col gap-4">
+
+    <!-- Легенда обозначений -->
+    <section class="bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-sm">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-600">
+        <span class="font-semibold text-slate-700 mr-1">Обозначения:</span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold border border-slate-200">р.к</span>
+          робота на уроці
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-semibold border border-indigo-200">д.з</span>
+          домашнє завдання
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="px-1.5 py-0.5 rounded-md bg-purple-50 text-purple-700 font-semibold border border-purple-200">л.р</span>
+          лабораторна (Фізика)
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="px-1.5 py-0.5 rounded-md bg-teal-50 text-teal-700 font-semibold border border-teal-200">н.д</span>
+          навчальне дослідження (Хімія)
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 font-semibold border border-amber-200">к.р</span>
+          контрольна робота (Алгебра, Геометрія)
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="px-1.5 py-0.5 rounded-md bg-orange-50 text-orange-700 font-semibold border border-orange-200">с.р</span>
+          самостійна робота (Алгебра, Геометрія)
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-700 font-semibold border border-sky-200">ауд</span>
+          аудіювання (Англ., Нім.)
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-700 font-semibold border border-sky-200">пис</span>
+          письмо (Англ., Нім.)
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-700 font-semibold border border-sky-200">говор</span>
+          говоріння (Англ., Нім.)
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-700 font-semibold border border-sky-200">чит.</span>
+          читання (Англ., Нім.)
+        </span>
+      </div>
+    </section>
+
+    <!-- Таблица журнала -->
+    <section class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden flex-1 flex flex-col">
+      <div class="overflow-x-auto table-scroll">
+        <table class="w-full border-collapse text-left min-w-[640px]">
+          <thead id="table-head"></thead>
+          <tbody id="table-body" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+      <div id="empty-search" class="hidden py-12 text-center text-sm text-slate-500">
+        По вашему запросу предметы не найдены.
+      </div>
+    </section>
+
+    <!-- Подсказка -->
+    <p class="text-xs text-slate-400 text-center sm:text-left">
+      Нажмите на ячейку, чтобы поставить оценку (2–12), выбрать тип работы или вписать свою пометку. Нажмите на название столбца, чтобы переименовать или удалить его.
+    </p>
+  </main>
+
+  <!-- Модальное окно редактирования оценки -->
+  <div id="grade-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px]">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden animate-pop">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h2 id="modal-subject" class="text-base font-bold text-slate-900">Предмет</h2>
+          <p id="modal-column" class="text-xs text-slate-500 mt-0.5">Столбец</p>
+        </div>
+        <button id="modal-close" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-5">
+        <!-- Выбор оценки 2–12 -->
+        <div>
+          <div class="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2.5">Оценка (2–12)</div>
+          <div id="grade-buttons" class="grid grid-cols-6 gap-2"></div>
+        </div>
+
+        <!-- Выбор типа работы -->
+        <div>
+          <div class="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2.5">Тип работы</div>
+          <div id="type-buttons" class="flex flex-wrap gap-2"></div>
+          <div class="mt-3">
+            <input
+              id="custom-type-input"
+              type="text"
+              maxlength="16"
+              placeholder="Или своя пометка (напр. тест, проєкт, диктант)..."
+              class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-3">
+        <button
+          id="modal-clear"
+          type="button"
+          class="px-3 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50 rounded-xl transition"
+        >
+          Очистить ячейку
+        </button>
+        <div class="flex items-center gap-2">
+          <button
+            id="modal-cancel"
+            type="button"
+            class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl transition"
+          >
+            Отмена
+          </button>
+          <button
+            id="modal-save"
+            type="button"
+            class="px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition"
+          >
+            Сохранить
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно переименования столбца -->
+  <div id="rename-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px]">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden animate-pop">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h2 class="text-base font-bold text-slate-900">Название столбца</h2>
+        <button id="rename-close" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="p-5 space-y-3">
+        <input
+          id="rename-input"
+          type="text"
+          maxlength="24"
+          placeholder="Например: 20.12 или К.р. №1"
+          class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        />
+        <p class="text-xs text-slate-500">Можно указать дату, тему урока или тип проверки.</p>
+      </div>
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
+        <button
+          id="rename-delete"
+          type="button"
+          class="px-3 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50 rounded-xl transition"
+        >
+          Удалить столбец
+        </button>
+        <div class="flex items-center gap-2">
+          <button id="rename-cancel" type="button" class="px-3.5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl transition">Отмена</button>
+          <button id="rename-save" type="button" class="px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition">Сохранить</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно подтверждения очистки -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px]">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden animate-pop">
+      <div class="p-5">
+        <h2 class="text-base font-bold text-slate-900">Очистить журнал?</h2>
+        <p class="text-sm text-slate-600 mt-1.5">Все выставленные оценки и пользовательские столбцы будут удалены. Это действие нельзя отменить.</p>
+      </div>
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+        <button id="confirm-cancel" type="button" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200/70 rounded-xl transition">Отмена</button>
+        <button id="confirm-ok" type="button" class="px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition">Да, очистить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Уведомление (toast) -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    // Список предметов (очищен от дубликатов со скриншота)
+    const SUBJECTS = [
+      'Фізика',
+      'Геометрія',
+      'Громад.освіта',
+      'Англійська',
+      'Всесвітня',
+      'Алгебра',
+      'Географія',
+      'Біологія',
+      'Мистецтво',
+      'Історія України',
+      'Заруб.літ',
+      'Німецька',
+      'Хімія',
+      'Правознавство',
+      'ЗБД',
+      'Фізична культура',
+      'Укр.мова',
+      'Технології',
+      'Укр.літ',
+      'Фінансова грамотність',
+      'Інформатика'
+    ];
+
+    // Полные описания типов работ
+    const WORK_TYPES = {
+      'р.к': { label: 'р.к', full: 'робота на уроці', badgeClass: 'bg-slate-100 text-slate-700 border-slate-200' },
+      'д.з': { label: 'д.з', full: 'домашнє завдання', badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+      'л.р': { label: 'л.р', full: 'лабораторна', badgeClass: 'bg-purple-50 text-purple-700 border-purple-200' },
+      'н.д': { label: 'н.д', full: 'навчальне дослідження', badgeClass: 'bg-teal-50 text-teal-700 border-teal-200' },
+      'к.р': { label: 'к.р', full: 'контрольна робота', badgeClass: 'bg-amber-50 text-amber-700 border-amber-200' },
+      'с.р': { label: 'с.р', full: 'самостійна робота', badgeClass: 'bg-orange-50 text-orange-700 border-orange-200' },
+      'ауд': { label: 'ауд', full: 'аудіювання', badgeClass: 'bg-sky-50 text-sky-700 border-sky-200' },
+      'пис': { label: 'пис', full: 'письмо', badgeClass: 'bg-sky-50 text-sky-700 border-sky-200' },
+      'говор': { label: 'говор', full: 'говоріння', badgeClass: 'bg-sky-50 text-sky-700 border-sky-200' },
+      'чит.': { label: 'чит.', full: 'читання', badgeClass: 'bg-sky-50 text-sky-700 border-sky-200' }
+    };
+
+    const STORAGE_KEY = 'school_gradebook_v2';
+
+    // Доступные типы работ строго по предмету
+    function getAllowedTypesForSubject(subject) {
+      const types = ['р.к', 'д.з'];
+      if (subject === 'Фізика') {
+        types.push('л.р');
+      } else if (subject === 'Хімія') {
+        types.push('н.д');
+      } else if (subject === 'Геометрія' || subject === 'Алгебра') {
+        types.push('к.р', 'с.р');
+      } else if (subject === 'Англійська' || subject === 'Німецька') {
+        types.push('ауд', 'пис', 'говор', 'чит.');
+      }
+      return types;
+    }
+
+    // Цветовое оформление оценки (2–12)
+    function getGradeColors(grade) {
+      if (grade >= 10) {
+        return {
+          cell: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+          btn: 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100',
+          btnActive: 'bg-emerald-600 text-white border-emerald-600 ring-2 ring-emerald-200'
+        };
+      }
+      if (grade >= 7) {
+        return {
+          cell: 'bg-blue-50 text-blue-700 border-blue-200',
+          btn: 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100',
+          btnActive: 'bg-blue-600 text-white border-blue-600 ring-2 ring-blue-200'
+        };
+      }
+      if (grade >= 4) {
+        return {
+          cell: 'bg-amber-50 text-amber-700 border-amber-200',
+          btn: 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100',
+          btnActive: 'bg-amber-500 text-white border-amber-500 ring-2 ring-amber-200'
+        };
+      }
+      return {
+        cell: 'bg-rose-50 text-rose-700 border-rose-200',
+        btn: 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100',
+        btnActive: 'bg-rose-600 text-white border-rose-600 ring-2 ring-rose-200'
+      };
+    }
+
+    // Начальное состояние с оценками со скриншота
+    function getDefaultState() {
+      return {
+        columns: [
+          { id: 'c1', title: 'Урок 1' },
+          { id: 'c2', title: 'Урок 2' },
+          { id: 'c3', title: 'Урок 3' },
+          { id: 'c4', title: 'Урок 4' },
+          { id: 'c5', title: 'Урок 5' }
+        ],
+        grades: {
+          // Фізика (0)
+          '0_c1': { grade: 11, type: 'р.к' },
+          '0_c2': { grade: 11, type: 'л.р' },
+          '0_c3': { grade: 11, type: 'р.к' },
+          '0_c4': { grade: 11, type: 'л.р' },
+          // Геометрія (1)
+          '1_c1': { grade: 11, type: 'р.к' },
+          '1_c2': { grade: 10, type: 'р.к' },
+          '1_c3': { grade: 10, type: 'р.к' },
+          '1_c4': { grade: 11, type: 'р.к' },
+          // Громад.освіта (2)
+          '2_c1': { grade: 11, type: 'р.к' },
+          '2_c2': { grade: 11, type: 'р.к' },
+          // Англійська (3)
+          '3_c1': { grade: 11, type: 'р.к' },
+          '3_c2': { grade: 10, type: 'р.к' },
+          '3_c3': { grade: 11, type: 'р.к' },
+          '3_c4': { grade: 11, type: 'р.к' },
+          '3_c5': { grade: 12, type: 'р.к' },
+          // Всесвітня (4)
+          '4_c1': { grade: 11, type: 'р.к' },
+          '4_c2': { grade: 11, type: 'р.к' },
+          '4_c3': { grade: 11, type: 'р.к' },
+          // Алгебра (5)
+          '5_c1': { grade: 11, type: 'р.к' },
+          '5_c2': { grade: 10, type: 'р.к' },
+          '5_c3': { grade: 10, type: 'р.к' },
+          '5_c4': { grade: 10, type: 'р.к' },
+          // Географія (6)
+          '6_c1': { grade: 12, type: 'р.к' },
+          '6_c2': { grade: 12, type: 'р.к' },
+          '6_c3': { grade: 12, type: 'р.к' },
+          '6_c4': { grade: 12, type: 'р.к' },
+          // Біологія (7)
+          '7_c1': { grade: 12, type: 'р.к' },
+          '7_c2': { grade: 12, type: 'р.к' },
+          '7_c3': { grade: 12, type: 'р.к' },
+          '7_c4': { grade: 12, type: 'р.к' },
+          // Мистецтво (8)
+          '8_c1': { grade: 12, type: 'р.к' },
+          '8_c2': { grade: 11, type: 'р.к' },
+          // Історія України (9)
+          '9_c1': { grade: 11, type: 'р.к' },
+          '9_c2': { grade: 11, type: 'р.к' },
+          // Заруб.літ (10)
+          '10_c1': { grade: 11, type: 'р.к' },
+          '10_c2': { grade: 12, type: 'д.з' },
+          // Німецька (11)
+          '11_c1': { grade: 10, type: 'р.к' },
+          '11_c2': { grade: 10, type: 'р.к' },
+          '11_c3': { grade: 11, type: 'р.к' },
+          // Хімія (12)
+          '12_c1': { grade: 11, type: 'р.к' },
+          '12_c2': { grade: 10, type: 'р.к' },
+          // Правознавство (13)
+          '13_c1': { grade: 11, type: 'р.к' },
+          // Технології (17)
+          '17_c1': { grade: 12, type: 'р.к' }
+        }
+      };
+    }
+
+    // Пустое состояние для полной очистки
+    function getEmptyState() {
+      return {
+        columns: [
+          { id: 'c1', title: 'Урок 1' },
+          { id: 'c2', title: 'Урок 2' },
+          { id: 'c3', title: 'Урок 3' },
+          { id: 'c4', title: 'Урок 4' },
+          { id: 'c5', title: 'Урок 5' }
+        ],
+        grades: {}
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('school_gradebook_v1');
+        if (!raw) return getDefaultState();
+        const parsed = JSON.parse(raw);
+        if (!parsed || !Array.isArray(parsed.columns) || typeof parsed.grades !== 'object') {
+          return getDefaultState();
+        }
+        return parsed;
+      } catch (e) {
+        return getDefaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        const time = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+        saveStatusEl.textContent = `Сохранено в ${time}`;
+      } catch (e) {
+        saveStatusEl.textContent = 'Не удалось сохранить в браузере';
+        showToast('Ошибка сохранения данных', 'error');
+      }
+    }
+
+    function showToast(message, variant = 'success') {
+      const el = document.createElement('div');
+      const color = variant === 'error'
+        ? 'bg-rose-600 text-white'
+        : 'bg-slate-900 text-white';
+      el.className = `px-4 py-2.5 rounded-xl shadow-lg text-xs font-medium ${color} animate-toast`;
+      el.textContent = message;
+      toastContainer.appendChild(el);
+      setTimeout(() => {
+        el.remove();
+      }, 2400);
+    }
+
+    let state = loadState();
+    let searchQuery = '';
+
+    // Текущая редактируемая ячейка и столбец
+    let activeCell = null; // { subjectIndex, colId }
+    let draftGrade = null;
+    let draftType = 'р.к';
+    let activeColId = null;
+
+    // DOM-элементы
+    const tableHead = document.getElementById('table-head');
+    const tableBody = document.getElementById('table-body');
+    const emptySearch = document.getElementById('empty-search');
+    const totalGradesEl = document.getElementById('total-grades');
+    const totalSubjectsEl = document.getElementById('total-subjects');
+    const saveStatusEl = document.getElementById('save-status');
+    const searchInput = document.getElementById('search-input');
+    const toastContainer = document.getElementById('toast-container');
+
+    const gradeModal = document.getElementById('grade-modal');
+    const modalSubject = document.getElementById('modal-subject');
+    const modalColumn = document.getElementById('modal-column');
+    const gradeButtons = document.getElementById('grade-buttons');
+    const typeButtons = document.getElementById('type-buttons');
+    const customTypeInput = document.getElementById('custom-type-input');
+
+    const renameModal = document.getElementById('rename-modal');
+    const renameInput = document.getElementById('rename-input');
+    const renameDeleteBtn = document.getElementById('rename-delete');
+
+    const confirmModal = document.getElementById('confirm-modal');
+
+    // Отрисовка таблицы
+    function render() {
+      // Шапка таблицы
+      const headRow = document.createElement('tr');
+      headRow.className = 'bg-slate-50 border-b border-slate-200';
+
+      const thSubject = document.createElement('th');
+      thSubject.className = 'sticky-corner-left bg-slate-50 px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider min-w-[180px] sm:min-w-[220px] border-r border-slate-200';
+      thSubject.textContent = 'Предмет';
+      headRow.appendChild(thSubject);
+
+      state.columns.forEach((col) => {
+        const th = document.createElement('th');
+        th.className = 'px-2 py-2.5 text-center min-w-[92px] border-r border-slate-100';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'w-full px-2 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition truncate';
+        btn.title = 'Нажмите, чтобы переименовать или удалить столбец';
+        btn.textContent = col.title;
+        btn.addEventListener('click', () => openRenameModal(col.id));
+        th.appendChild(btn);
+        headRow.appendChild(th);
+      });
+
+      tableHead.innerHTML = '';
+      tableHead.appendChild(headRow);
+
+      // Тело таблицы
+      tableBody.innerHTML = '';
+      let visibleCount = 0;
+      let allGradesCount = 0;
+
+      SUBJECTS.forEach((subject, subjectIndex) => {
+        // Подсчитываем все оценки в журнале
+        state.columns.forEach((col) => {
+          const entry = state.grades[`${subjectIndex}_${col.id}`];
+          if (entry && typeof entry.grade === 'number') {
+            allGradesCount += 1;
+          }
+        });
+
+        // Фильтр поиска
+        if (searchQuery && !subject.toLowerCase().includes(searchQuery)) {
+          return;
+        }
+        visibleCount++;
+
+        const tr = document.createElement('tr');
+        tr.className = 'group hover:bg-indigo-50/30 transition-colors';
+
+        // Ячейка предмета
+        const tdSubject = document.createElement('td');
+        tdSubject.className = 'sticky-left bg-white group-hover:bg-indigo-50/40 px-4 py-3 text-sm font-medium text-slate-800 border-r border-slate-200 transition-colors';
+        tdSubject.innerHTML = `<span class="text-xs text-slate-400 mr-2 tabular-nums">${subjectIndex + 1}</span>${subject}`;
+        tr.appendChild(tdSubject);
+
+        // Ячейки оценок
+        state.columns.forEach((col) => {
+          const key = `${subjectIndex}_${col.id}`;
+          const entry = state.grades[key];
+          const td = document.createElement('td');
+          td.className = 'px-1.5 py-2 text-center border-r border-slate-100';
+
+          const cellBtn = document.createElement('button');
+          cellBtn.type = 'button';
+
+          if (entry && typeof entry.grade === 'number') {
+            const colors = getGradeColors(entry.grade);
+            cellBtn.className = `w-full min-h-[44px] px-1.5 py-1 rounded-xl border ${colors.cell} flex flex-col items-center justify-center hover:brightness-95 active:scale-[0.97] transition`;
+            const safeType = escapeHtml(entry.type || 'р.к');
+            cellBtn.innerHTML = `
+              <span class="text-sm font-bold leading-none tabular-nums">${entry.grade}</span>
+              <span class="text-[10px] font-semibold opacity-85 mt-0.5 leading-none max-w-[72px] truncate">${safeType}</span>
+            `;
+          } else {
+            cellBtn.className = 'w-full min-h-[44px] rounded-xl border border-transparent hover:border-slate-200 hover:bg-slate-100/80 text-slate-300 hover:text-slate-500 flex items-center justify-center transition';
+            cellBtn.innerHTML = `<span class="text-base leading-none">+</span>`;
+          }
+
+          cellBtn.addEventListener('click', () => openGradeModal(subjectIndex, col.id));
+          td.appendChild(cellBtn);
+          tr.appendChild(td);
+        });
+
+        tableBody.appendChild(tr);
+      });
+
+      emptySearch.classList.toggle('hidden', visibleCount > 0);
+      totalGradesEl.textContent = allGradesCount;
+      totalSubjectsEl.textContent = SUBJECTS.length;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Открытие окна редактирования оценки
+    function openGradeModal(subjectIndex, colId) {
+      const subject = SUBJECTS[subjectIndex];
+      const col = state.columns.find((c) => c.id === colId);
+      if (!col) return;
+
+      activeCell = { subjectIndex, colId };
+      const existing = state.grades[`${subjectIndex}_${colId}`];
+      const allowedTypes = getAllowedTypesForSubject(subject);
+
+      draftGrade = existing ? existing.grade : null;
+      draftType = existing && existing.type ? existing.type : allowedTypes[0];
+
+      modalSubject.textContent = subject;
+      modalColumn.textContent = col.title;
+      customTypeInput.value = allowedTypes.includes(draftType) ? '' : draftType;
+
+      renderGradeButtons();
+      renderTypeButtons(allowedTypes);
+
+      gradeModal.classList.remove('hidden');
+      gradeModal.classList.add('flex');
+    }
+
+    function closeGradeModal() {
+      gradeModal.classList.add('hidden');
+      gradeModal.classList.remove('flex');
+      activeCell = null;
+    }
+
+    function renderGradeButtons() {
+      gradeButtons.innerHTML = '';
+      for (let g = 2; g <= 12; g++) {
+        const colors = getGradeColors(g);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isActive = draftGrade === g;
+        btn.className = `h-11 rounded-xl border text-sm font-bold tabular-nums transition active:scale-[0.96] ${isActive ? colors.btnActive : colors.btn}`;
+        btn.textContent = g;
+        btn.addEventListener('click', () => {
+          draftGrade = g;
+          renderGradeButtons();
+        });
+        gradeButtons.appendChild(btn);
+      }
+    }
+
+    function renderTypeButtons(allowedTypes) {
+      typeButtons.innerHTML = '';
+      allowedTypes.forEach((typeKey) => {
+        const info = WORK_TYPES[typeKey];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isActive = draftType === typeKey;
+        btn.className = `px-3 py-2 rounded-xl border text-xs font-semibold transition flex items-center gap-1.5 ${
+          isActive
+            ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm ring-2 ring-indigo-200'
+            : `${info.badgeClass} hover:brightness-95`
+        }`;
+        btn.innerHTML = `<span>${info.label}</span><span class="font-normal ${isActive ? 'text-indigo-100' : 'opacity-70'}">${info.full}</span>`;
+        btn.addEventListener('click', () => {
+          draftType = typeKey;
+          customTypeInput.value = '';
+          renderTypeButtons(allowedTypes);
+        });
+        typeButtons.appendChild(btn);
+      });
+    }
+
+    customTypeInput.addEventListener('input', () => {
+      if (!activeCell) return;
+      const subject = SUBJECTS[activeCell.subjectIndex];
+      const allowedTypes = getAllowedTypesForSubject(subject);
+      const val = customTypeInput.value.trim();
+      if (val) {
+        draftType = val;
+        renderTypeButtons(allowedTypes);
+      }
+    });
+
+    // Сохранение оценки
+    document.getElementById('modal-save').addEventListener('click', () => {
+      if (!activeCell) return;
+      const key = `${activeCell.subjectIndex}_${activeCell.colId}`;
+      const customVal = customTypeInput.value.trim();
+      const finalType = customVal || draftType || 'р.к';
+
+      if (draftGrade === null) {
+        delete state.grades[key];
+      } else {
+        state.grades[key] = { grade: draftGrade, type: finalType };
+      }
+      saveState();
+      render();
+      closeGradeModal();
+    });
+
+    // Очистка конкретной ячейки
+    document.getElementById('modal-clear').addEventListener('click', () => {
+      if (!activeCell) return;
+      delete state.grades[`${activeCell.subjectIndex}_${activeCell.colId}`];
+      saveState();
+      render();
+      closeGradeModal();
+    });
+
+    document.getElementById('modal-close').addEventListener('click', closeGradeModal);
+    document.getElementById('modal-cancel').addEventListener('click', closeGradeModal);
+    gradeModal.addEventListener('click', (e) => {
+      if (e.target === gradeModal) closeGradeModal();
+    });
+
+    // Добавление нового столбца
+    document.getElementById('add-col-btn').addEventListener('click', () => {
+      const nextNum = state.columns.length + 1;
+      const newId = 'c' + Date.now();
+      state.columns.push({ id: newId, title: `Урок ${nextNum}` });
+      saveState();
+      render();
+      showToast(`Добавлен столбец «Урок ${nextNum}»`);
+    });
+
+    // Экспорт резервной копии в JSON
+    document.getElementById('export-btn').addEventListener('click', () => {
+      try {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `zhurnal-otsinok-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('Резервная копия скачана');
+      } catch (e) {
+        showToast('Не удалось экспортировать файл', 'error');
+      }
+    });
+
+    // Импорт резервной копии из JSON
+    document.getElementById('import-input').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (!parsed || !Array.isArray(parsed.columns) || typeof parsed.grades !== 'object') {
+            throw new Error('Invalid format');
+          }
+          state = parsed;
+          saveState();
+          render();
+          showToast('Журнал успешно восстановлен');
+        } catch (err) {
+          showToast('Неверный формат файла JSON', 'error');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    // Переименование / удаление столбца
+    function openRenameModal(colId) {
+      const col = state.columns.find((c) => c.id === colId);
+      if (!col) return;
+      activeColId = colId;
+      renameInput.value = col.title;
+      renameDeleteBtn.disabled = state.columns.length <= 1;
+      renameDeleteBtn.classList.toggle('opacity-40', state.columns.length <= 1);
+      renameDeleteBtn.classList.toggle('cursor-not-allowed', state.columns.length <= 1);
+      renameModal.classList.remove('hidden');
+      renameModal.classList.add('flex');
+      setTimeout(() => renameInput.focus(), 50);
+    }
+
+    function closeRenameModal() {
+      renameModal.classList.add('hidden');
+      renameModal.classList.remove('flex');
+      activeColId = null;
+    }
+
+    document.getElementById('rename-save').addEventListener('click', () => {
+      if (!activeColId) return;
+      const col = state.columns.find((c) => c.id === activeColId);
+      if (col) {
+        const val = renameInput.value.trim();
+        if (val) col.title = val;
+        saveState();
+        render();
+      }
+      closeRenameModal();
+    });
+
+    renameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        document.getElementById('rename-save').click();
+      }
+    });
+
+    renameDeleteBtn.addEventListener('click', () => {
+      if (!activeColId || state.columns.length <= 1) return;
+      state.columns = state.columns.filter((c) => c.id !== activeColId);
+      Object.keys(state.grades).forEach((key) => {
+        if (key.endsWith(`_${activeColId}`)) {
+          delete state.grades[key];
+        }
+      });
+      saveState();
+      render();
+      closeRenameModal();
+      showToast('Столбец удалён');
+    });
+
+    document.getElementById('rename-close').addEventListener('click', closeRenameModal);
+    document.getElementById('rename-cancel').addEventListener('click', closeRenameModal);
+    renameModal.addEventListener('click', (e) => {
+      if (e.target === renameModal) closeRenameModal();
+    });
+
+    // Подтверждение полной очистки
+    document.getElementById('clear-all-btn').addEventListener('click', () => {
+      confirmModal.classList.remove('hidden');
+      confirmModal.classList.add('flex');
+    });
+
+    function closeConfirmModal() {
+      confirmModal.classList.add('hidden');
+      confirmModal.classList.remove('flex');
+    }
+
+    document.getElementById('confirm-cancel').addEventListener('click', closeConfirmModal);
+    confirmModal.addEventListener('click', (e) => {
+      if (e.target === confirmModal) closeConfirmModal();
+    });
+    document.getElementById('confirm-ok').addEventListener('click', () => {
+      state = getEmptyState();
+      saveState();
+      render();
+      closeConfirmModal();
+      showToast('Журнал очищен');
+    });
+
+    // Поиск по предметам
+    searchInput.addEventListener('input', (e) => {
+      searchQuery = e.target.value.trim().toLowerCase();
+      render();
+    });
+
+    // Закрытие модальных окон по Escape
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeGradeModal();
+        closeRenameModal();
+        closeConfirmModal();
+      }
+    });
+
+    // Первый рендер
+    render();
+  </script>
+</body>
+</html>
